@@ -184,6 +184,7 @@ METINLER: dict[str, dict[str, str]] = {
     # --- yetkili görünümü ---
     "giris_fiyati_etiket": {"tr": "Giriş fiyatı (KDV dahil)", "en": "Entry price (VAT incl.)", "ru": "Закупочная цена (с НДС)"},
     "nav_musteri_gorunumu": {"tr": "Müşteri görünümü", "en": "Customer view", "ru": "Вид для клиента"},
+    "stok_adedi_etiket": {"tr": "Stok adedi:", "en": "In stock:", "ru": "Остаток:"},
     "yetkili_sepet_notu": {"tr": "Yetkili oturumu: bu sipariş giriş fiyatından yazılır.", "en": "Staff session: this order is recorded at entry prices.", "ru": "Сеанс сотрудника: заказ оформляется по закупочным ценам."},
     "yetkili_sure_doldu": {"tr": "Oturum süresi doldu, lütfen tekrar giriş yapın.", "en": "Your session has expired, please log in again.", "ru": "Сеанс истёк, войдите снова."},
 }
