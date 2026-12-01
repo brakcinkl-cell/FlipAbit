@@ -12,8 +12,10 @@
         <tr>
             <th>{{ t('th_urun') }}</th>
             <th>{{ t('th_miktar') }}</th>
+            {% if not tutarlari_gizle %}
             <th>{{ t('th_birim_fiyat') }}</th>
             <th>{{ t('th_satir_toplami') }}</th>
+            {% endif %}
             <th>{{ t('th_tarih') }}</th>
         </tr>
     </thead>
@@ -22,14 +24,18 @@
         <tr>
             <td>{{ s['ürün adı'] }}</td>
             <td>{{ s['miktar'] }}</td>
+            {% if not tutarlari_gizle %}
             <td>{{ "%.2f"|format(s['birim fiyat']) }} ₺</td>
             <td>{{ "%.2f"|format(s['satır toplamı']) }} ₺</td>
+            {% endif %}
             <td>{{ s['tarih'] }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if not tutarlari_gizle %}
 <div class="toplam-satiri">{{ t('toplam_etiket') }} {{ "%.2f"|format(toplam) }} ₺</div>
+{% endif %}
 {% endif %}
 {% endblock %}

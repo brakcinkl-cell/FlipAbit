@@ -552,3 +552,32 @@ table.siparis-tablosu th { background: var(--charcoal); color: #fff; }
     }
     .btn-navy:hover { background: linear-gradient(90deg, #34383b 0%, #454a4f 100%); }
 }
+
+/* --- Yetkili görünümü (giriş fiyatı) --- */
+.giris-fiyati {
+    display: inline-block;
+    margin: 4px 0;
+    padding: 3px 8px;
+    background: #fff4d6;
+    border: 1px dashed #c98a00;
+    border-radius: 6px;
+    color: #6b4a00;
+    font-size: 12px;
+    line-height: 1.35;
+}
+.giris-fiyati strong { display: block; font-size: 15px; }
+.urun-detay .giris-fiyati { font-size: 14px; margin: 4px 0 10px; }
+.urun-detay .giris-fiyati strong { font-size: 22px; }
+.nav-form { display: flex; margin: 0; }
+.yetkili-notu { color: #6b4a00; font-size: 13px; }
+.urun-detay > .giris-fiyati { justify-self: start; }
+/* Dar masaüstünde üst çubuk tek satırda kalsın: düğme yalnız simge. */
+@media (min-width: 900px) and (max-width: 1499px) {
+    .nav-form .nav-item span:not(.icon) { display: none; }
+    .navbar:has(.nav-form) { padding: 0 20px; gap: 2px; }
+    .navbar:has(.nav-form) .nav-marka { margin-right: 12px; }
+    .navbar:has(.nav-form) a.nav-item,
+    .navbar:has(.nav-form) a:not(.nav-marka),
+    .navbar:has(.nav-form) button.nav-item { padding-left: 10px; padding-right: 10px; }
+    .navbar:has(.nav-form) .toggle-x2 { margin-left: 8px; }
+}

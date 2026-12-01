@@ -9,7 +9,17 @@ talimatı). Oturum Flask session'da tutulur, "beni hatırla" localStorage
 Fiyat: core.catalog_source her ürün için ÇARPANSIZ vadeli fiyatı döner.
 Sağ üstteki isimsiz toggle açıksa (session['fiyat_x2']) görüntülenen VE
 sepete eklenen fiyat ×2'ye katlanır (kullanıcının 2026-09-22 talimatı).
+
+Yetkili girişi (2026-12-01): aynı giriş ekranında müşteri şifresi yerine
+yetkili şifresi girilirse (credentials/yetkili_sifre.txt, bkz. core/maliyet.py)
+ürünlerin yanında giriş fiyatı (KDV dahil) da görünür ve siparişler giriş
+fiyatından, "YETKİLİ | " ile başlayan ayrı bir kullanıcı adıyla yazılır.
+Maliyet yalnız sunucuda, yetkili oturum için sayfaya basılır. "Müşteri
+görünümü" düğmesi telefonu müşteriye gösterirken maliyetleri gizler. Oturum
+12 saat sonra kapanır.
 """
+import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -20,9 +30,9 @@ from functools import wraps
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for, jsonify
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, jsonify
 
-from core import catalog_source, mailer, order_writer
+from core import catalog_source, mailer, maliyet, order_writer
 
 # Sunucu pythonw.exe (konsolsuz) ile çalıştığı için stderr'e giden loglar
 # kayboluyordu - arka plandaki Sheets/mail hataları görünmez kalıyordu.
@@ -55,6 +65,12 @@ LOGIN_PASSWORD = "Ozd123"
 # Resminin Cloudinary yükleme tarihi bu kadar gün içindeyse "Yeni" rozeti
 # gösterilir ve kategori içinde başa alınır (kullanıcının 2026-09-23 isteği).
 YENI_URUN_GUN_SAYISI = 21
+# Yetkili oturumu (bkz. modül docstring'i). Bu işaretle başlayan kullanıcı adı
+# yalnız yetkili girişinde üretilir; müşteri girişinde reddedilir ki kimse
+# yetkili siparişlerini kendi ekranına düşüremesin.
+YETKILI_ISARETI = "YETKİLİ |"
+YETKILI_OTURUM_SANIYE = 12 * 60 * 60
+_YETKILI_OTURUM_ANAHTARLARI = ("yetkili", "yetkili_bitis", "musteri_gorunumu")
 
 # Arayüz çok dilliliği - kullanıcı isteği 2026-10-01 ("ingilizce ve rusça
 # yapalım"). Ürün adı/açıklaması/kategori adı çevirileri Sheets'ten gelir
@@ -161,6 +177,14 @@ METINLER: dict[str, dict[str, str]] = {
     "hata_sayfa_bulunamadi": {"tr": "Sayfa bulunamadı.", "en": "Page not found.", "ru": "Страница не найдена."},
     "hata_katalog_yuklenemedi": {"tr": "Ürün kataloğu şu an yüklenemiyor, lütfen biraz sonra tekrar deneyin.", "en": "The product catalog can't be loaded right now, please try again shortly.", "ru": "Каталог товаров сейчас недоступен, попробуйте позже."},
     "hata_sunucu": {"tr": "Beklenmedik bir hata oluştu, lütfen tekrar deneyin.", "en": "An unexpected error occurred, please try again.", "ru": "Произошла непредвиденная ошибка, попробуйте снова."},
+    "hata_cok_deneme": {"tr": "Çok fazla hatalı deneme. Lütfen 15 dakika sonra tekrar deneyin.", "en": "Too many failed attempts. Please try again in 15 minutes.", "ru": "Слишком много неудачных попыток. Повторите через 15 минут."},
+    "hata_kullanici_adi": {"tr": "Bu firma adı kullanılamaz.", "en": "This company name can't be used.", "ru": "Это название компании использовать нельзя."},
+    "hata_fiyat_yok": {"tr": "Bu ürün için fiyat bulunamadı, sepete eklenemedi.", "en": "No price found for this product, it wasn't added to the cart.", "ru": "Цена для этого товара не найдена, он не добавлен в корзину."},
+    # --- yetkili görünümü ---
+    "giris_fiyati_etiket": {"tr": "Giriş fiyatı (KDV dahil)", "en": "Entry price (VAT incl.)", "ru": "Закупочная цена (с НДС)"},
+    "nav_musteri_gorunumu": {"tr": "Müşteri görünümü", "en": "Customer view", "ru": "Вид для клиента"},
+    "yetkili_sepet_notu": {"tr": "Yetkili oturumu: bu sipariş giriş fiyatından yazılır.", "en": "Staff session: this order is recorded at entry prices.", "ru": "Сеанс сотрудника: заказ оформляется по закупочным ценам."},
+    "yetkili_sure_doldu": {"tr": "Oturum süresi doldu, lütfen tekrar giriş yapın.", "en": "Your session has expired, please log in again.", "ru": "Сеанс истёк, войдите снова."},
 }
 
 
@@ -197,6 +221,63 @@ def _effective_price(base_price: float) -> float:
     return round(base_price * 2, 2) if session.get("fiyat_x2") else round(base_price, 2)
 
 
+def _yetkili_izi(sifre: str) -> str:
+    """Oturum çerezine şifrenin kendisi değil, sunucu anahtarıyla imzalı izi
+    yazılır; şifre dosyası değişince iz tutmaz ve oturum düşer."""
+    anahtar = app.secret_key.encode("utf-8")
+    return hmac.new(anahtar, sifre.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _yetkili_mi() -> bool:
+    iz = session.get("yetkili")
+    if not iz or time.time() >= session.get("yetkili_bitis", 0):
+        return False
+    sifre = maliyet.yetkili_sifresi()
+    return bool(sifre) and hmac.compare_digest(iz, _yetkili_izi(sifre))
+
+
+def _giris_fiyati_goster() -> bool:
+    return _yetkili_mi() and not session.get("musteri_gorunumu")
+
+
+def _giris_fiyatlari() -> dict[str, float]:
+    """Sayfaya basılabilecek giriş fiyatları (barkod -> fiyat). Yetkili
+    değilse ya da müşteri görünümü açıksa HER ZAMAN boş (maliyet tarayıcıya
+    hiç gitmez)."""
+    return maliyet.maliyetler() if _giris_fiyati_goster() else {}
+
+
+def _siparis_fiyati(urun) -> float | None:
+    """Sepete yazılacak birim fiyat. Yetkili oturumda (müşteri görünümü açık
+    olsa da) giriş fiyatı; bulunamazsa None - satış fiyatına düşülmez."""
+    if _yetkili_mi():
+        return maliyet.giris_fiyati(urun.barcode)
+    return _effective_price(urun.price)
+
+
+@app.before_request
+def _yetkili_suresi_kontrol():
+    # Süresi dolan / şifresi değişen yetkili oturumu tamamen kapatılır
+    # (kullanıcı adı YETKİLİ olduğu için müşteri oturumu olarak süremez).
+    if request.endpoint == "static" or "yetkili" not in session or _yetkili_mi():
+        return None
+    dil = session.get("dil")
+    session.clear()
+    if dil:
+        session["dil"] = dil
+        session.permanent = True
+    if request.endpoint != "giris":
+        flash(t("yetkili_sure_doldu"))
+    return None
+
+
+@app.after_request
+def _yetkili_onbellekleme_yok(yanit):
+    if "yetkili" in session and request.endpoint != "static":
+        yanit.headers["Cache-Control"] = "no-store"
+    return yanit
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -227,6 +308,12 @@ def inject_globals():
         "fiyat_x2": session.get("fiyat_x2", False),
         "asset_url": _asset_url,
         "sepet_sayisi": sepet_sayisi,
+        "yetkili": _yetkili_mi(),
+        "musteri_gorunumu": bool(session.get("musteri_gorunumu")),
+        "giris_fiyati_goster": _giris_fiyati_goster(),
+        # Yetkili hesap müşteri görünümündeyken sepetteki/siparişlerdeki
+        # tutarlar (giriş fiyatından yazıldıkları için) gizlenir.
+        "tutarlari_gizle": _yetkili_mi() and bool(session.get("musteri_gorunumu")),
         "t": t,
         "dil": _dil(),
         "DIL_ADLARI": DIL_ADLARI,
@@ -261,19 +348,40 @@ def giris():
     sifre = (request.form.get("sifre") or "").strip()
     kvkk = request.form.get("kvkk") == "on"
 
-    hata = None
+    yetkili_sifre = maliyet.yetkili_sifresi()
+    yetkili_girisi = bool(yetkili_sifre) and hmac.compare_digest(
+        sifre.encode("utf-8"), yetkili_sifre.encode("utf-8"))
+    ip = _istemci_ip()
+    kullanici_adi = f"{firma_adi} / {temsilci}"
+
+    hata, durum = None, 400
     if not kvkk:
         hata = t("hata_kvkk")
     elif not firma_adi or not temsilci:
         hata = t("hata_zorunlu_alan")
-    elif sifre != LOGIN_PASSWORD:
+    elif _giris_kilitli(ip):
+        # Kilitliyken doğru şifre de reddedilir, yoksa deneme sürdürülebilir.
+        hata, durum = t("hata_cok_deneme"), 429
+    elif not yetkili_girisi and sifre != LOGIN_PASSWORD:
+        _giris_hatasi_kaydet(ip)
         hata = t("hata_sifre")
+    elif YETKILI_ISARETI in kullanici_adi or firma_adi.startswith(("=", "+", "-", "@", "'")):
+        # Baştaki bu karakterler Sheets'te formül/kaçış olarak yorumlanır;
+        # sipariş dosyasında artık giriş fiyatlı satırlar da var.
+        hata = t("hata_kullanici_adi")
 
     if hata:
-        return render_template("giris.html", hata=hata, firma_adi=firma_adi, temsilci=temsilci), 400
+        return render_template("giris.html", hata=hata, firma_adi=firma_adi, temsilci=temsilci), durum
 
+    for anahtar in _YETKILI_OTURUM_ANAHTARLARI:
+        session.pop(anahtar, None)
+    if yetkili_girisi:
+        kullanici_adi = f"{YETKILI_ISARETI} {kullanici_adi}"
+        session["yetkili"] = _yetkili_izi(yetkili_sifre)
+        session["yetkili_bitis"] = time.time() + YETKILI_OTURUM_SANIYE
+        logger.info("yetkili girişi: %s (ip %s)", kullanici_adi, ip)
     session.permanent = True
-    session["kullanici_adi"] = f"{firma_adi} / {temsilci}"
+    session["kullanici_adi"] = kullanici_adi
     session["firma_adi"] = firma_adi
     session["temsilci"] = temsilci
     return redirect(url_for("kategoriler"))
@@ -380,6 +488,34 @@ def _hiz_siniri_asildi(anahtar: str) -> bool:
     return False
 
 
+# Hatalı şifre sınırı (yetkili şifresi denenerek bulunamasın). Başarılı giriş
+# sayacı SIFIRLAMAZ - müşteri şifresini bilen biri araya doğru girişler
+# koyarak sınırı aşabilirdi.
+_GIRIS_HATA_SINIRI = 10
+_GIRIS_HATA_SANIYE = 15 * 60
+_giris_hatalari: dict[str, list[float]] = {}
+
+
+def _giris_kilitli(ip: str) -> bool:
+    simdi = time.time()
+    with _hiz_kilidi:
+        zamanlar = [z for z in _giris_hatalari.get(ip, []) if simdi - z < _GIRIS_HATA_SANIYE]
+        if zamanlar:
+            _giris_hatalari[ip] = zamanlar
+        else:
+            _giris_hatalari.pop(ip, None)
+        return len(zamanlar) >= _GIRIS_HATA_SINIRI
+
+
+def _giris_hatasi_kaydet(ip: str) -> None:
+    simdi = time.time()
+    with _hiz_kilidi:
+        _giris_hatalari.setdefault(ip, []).append(simdi)
+        if len(_giris_hatalari) > 5000:
+            for eski in [k for k, z in _giris_hatalari.items() if simdi - z[-1] >= _GIRIS_HATA_SANIYE]:
+                _giris_hatalari.pop(eski, None)
+
+
 @app.route("/api/musteri-kodu/<kodu>")
 def api_musteri_kodu(kodu):
     """Giriş ekranında 'Firma adı' alanına bir müşteri kodu (örn. '11..')
@@ -416,6 +552,15 @@ def api_wix_kategoriler():
 def ayarlar_fiyat_x2():
     session["fiyat_x2"] = not session.get("fiyat_x2", False)
     return redirect(request.referrer or url_for("giris"))
+
+
+@app.route("/yetkili/musteri-gorunumu", methods=["POST"])
+@login_required
+def musteri_gorunumu_degistir():
+    if not _yetkili_mi():
+        abort(404)
+    session["musteri_gorunumu"] = not session.get("musteri_gorunumu", False)
+    return redirect(request.referrer or url_for("kategoriler"))
 
 
 def _kategorilere_gore_grupla(products):
@@ -472,6 +617,7 @@ def kategori_urunleri(kategori_adi):
             key=lambda p: (0, -p.resim_tarihi.timestamp()) if _yeni_mi(p) else (1, 0),
         )
 
+    giris = _giris_fiyatlari()
     sonuc = [
         {
             "barkod": p.barcode,
@@ -480,6 +626,7 @@ def kategori_urunleri(kategori_adi):
             "stok": p.stock,
             "resim": p.images[0] if p.images else None,
             "yeni": _yeni_mi(p),
+            "giris_fiyati": giris.get(p.barcode),
         }
         for p in urunler
     ]
@@ -501,6 +648,7 @@ def urun_detay(barkod):
         "urun.html",
         urun=urun,
         fiyat=_effective_price(urun.price),
+        giris_fiyati=_giris_fiyatlari().get(urun.barcode),
     )
 
 
@@ -537,11 +685,17 @@ def sepete_ekle():
     # yazılır (işletme sahibi oradan okuyor) - görüntülenen/flash mesajdaki ad
     # ayrıca dile göre alınır.
     dil = _dil()
+    birim_fiyat = _siparis_fiyati(urun)
+    if birim_fiyat is None:
+        if ajax:
+            return jsonify({"ok": False, "mesaj": t("hata_fiyat_yok")})
+        flash(t("hata_fiyat_yok"))
+        return redirect(donus_url)
     order_writer.append_cart_items_async(session["kullanici_adi"], [{
         "barcode": urun.barcode,
         "title": urun.title,
         "qty": miktar,
-        "price": _effective_price(urun.price),
+        "price": birim_fiyat,
     }])
 
     if ajax:
@@ -645,6 +799,7 @@ def urun_arama():
     products = catalog_source.fetch_catalog()
     if q:
         products = [p for p in products if _urun_eslesiyor(p, q)]
+    giris = _giris_fiyatlari()
     sonuc = [
         {
             "barkod": p.barcode,
@@ -653,6 +808,7 @@ def urun_arama():
             "stok": p.stock,
             "resim": p.images[0] if p.images else None,
             "kategori": p.kategori_adi(dil),
+            "giris_fiyati": giris.get(p.barcode),
         }
         for p in products[:200]
     ]

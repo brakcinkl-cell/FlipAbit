@@ -2,6 +2,7 @@
 {% block title %}Sepetim - Özdilek Toptan{% endblock %}
 {% block content %}
 <h2>{{ t('sepetim') }}</h2>
+{% if giris_fiyati_goster %}<p class="yetkili-notu">{{ t('yetkili_sepet_notu') }}</p>{% endif %}
 
 {% if not satirlar %}
 <div class="bos-durum">{{ t('sepet_bos') }}</div>
@@ -11,8 +12,10 @@
         <tr>
             <th>{{ t('th_urun') }}</th>
             <th>{{ t('th_miktar') }}</th>
+            {% if not tutarlari_gizle %}
             <th>{{ t('th_birim_fiyat') }}</th>
             <th>{{ t('th_satir_toplami') }}</th>
+            {% endif %}
             <th></th>
         </tr>
     </thead>
@@ -28,8 +31,10 @@
                     <button class="btn btn-outline sepet-guncelle-btn" type="submit" title="{{ t('miktar_guncelle_baslik') }}">↻</button>
                 </form>
             </td>
+            {% if not tutarlari_gizle %}
             <td>{{ "%.2f"|format(s['birim fiyat']) }} ₺</td>
             <td>{{ "%.2f"|format(s['satır toplamı']) }} ₺</td>
+            {% endif %}
             <td>
                 <form method="post" action="{{ url_for('sepet_sil') }}">
                     <input type="hidden" name="no" value="{{ s['NO'] }}">
@@ -41,7 +46,9 @@
     </tbody>
 </table>
 
+{% if not tutarlari_gizle %}
 <div class="toplam-satiri">{{ t('toplam_etiket') }} {{ "%.2f"|format(toplam) }} ₺</div>
+{% endif %}
 
 <form method="post" action="{{ url_for('onayla') }}" style="text-align:right;"
       onsubmit="if (!confirm('{{ t('siparis_onay_confirm') }}')) return false; this.querySelector('button').disabled = true;">

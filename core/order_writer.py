@@ -192,6 +192,12 @@ def _parse_tr_float(value: str) -> float:
 BASVURU_SHEET = "basvuru"
 
 
+def _duz_metin(deger: str) -> str:
+    """USER_ENTERED yazımda '=' vb. ile başlayan metin formül sayılır; başına
+    kesme işareti koyup düz metin yapar."""
+    return f"'{deger}" if deger.startswith(("=", "+", "-", "@")) else deger
+
+
 def append_basvuru(adi: str, mail: str, telefon: str, adres: str, mesaj: str) -> None:
     """Yeni müşteri başvurusunu (şifresi olmayan, 'İletişime Geçin' formundan)
     orijinal Flipabit uygulamasının da kullandığı 'basvuru' sekmesine yazar
@@ -199,6 +205,9 @@ def append_basvuru(adi: str, mail: str, telefon: str, adres: str, mesaj: str) ->
     satırıyla bu sekmenin (Siparişler/Kesinlesmis'in aksine) güvenli
     olduğu doğrulandı, ayrı bir FlipaBit_ sekmesine gerek yok."""
     ws = _worksheet(BASVURU_SHEET)
+    # Girişsiz formdan gelen metin formül olarak çalışmasın - aynı dosyada
+    # (yetkili) giriş fiyatlı sipariş satırları var.
+    adi, mail, adres, mesaj = (_duz_metin(v) for v in (adi, mail, adres, mesaj))
     with _yazma_kilidi:
         next_no = _next_no(ws)
         ws.append_row(

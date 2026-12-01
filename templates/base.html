@@ -31,6 +31,13 @@
     <a href="{{ url_for('sepet') if kullanici_adi else url_for('giris') }}" class="nav-item">
         <span class="icon icon-sepet">🛒{% if sepet_sayisi %}<span class="sepet-rozet">{{ sepet_sayisi }}</span>{% endif %}</span><span>{{ t('nav_sepete_git') }}</span>
     </a>
+    {% if yetkili %}
+    <form method="post" action="{{ url_for('musteri_gorunumu_degistir') }}" class="nav-form">
+        <button type="submit" class="nav-item {{ 'active' if musteri_gorunumu }}" title="{{ t('nav_musteri_gorunumu') }}" aria-pressed="{{ 'true' if musteri_gorunumu else 'false' }}">
+            <span class="icon">{{ '🙈' if musteri_gorunumu else '👁' }}</span><span>{{ t('nav_musteri_gorunumu') }}</span>
+        </button>
+    </form>
+    {% endif %}
     <div class="dil-secici">
         <select onchange="window.location.href=this.value">
             {% for kod, ad in DIL_ADLARI.items() %}

@@ -11,6 +11,7 @@
     <h1>{{ urun.baslik(dil) }}</h1>
     {% if kullanici_adi %}
     <div class="fiyat-buyuk">{{ "%.2f"|format(fiyat) }} ₺</div>
+    {% if giris_fiyati_goster %}{% include "_giris_fiyati.html" %}{% endif %}
     {% else %}
     <div class="fiyat-buyuk fiyat-gizli">{{ t('fiyat_icin_giris') }}</div>
     {% endif %}

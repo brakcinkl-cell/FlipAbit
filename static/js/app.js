@@ -18,7 +18,10 @@ document.addEventListener("submit", function (e) {
     })
         .then(function (r) { return r.json(); })
         .then(function (veri) {
-            if (!veri.ok) return;
+            if (!veri.ok) {
+                if (veri.mesaj) alert(veri.mesaj);
+                return;
+            }
             buton.textContent = "✓ " + veri.miktar + " Eklendi";
             buton.classList.add("btn-eklendi");
             buton.disabled = true;
