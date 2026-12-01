@@ -571,6 +571,7 @@ table.siparis-tablosu th { background: var(--charcoal); color: #fff; }
 .nav-form { display: flex; margin: 0; }
 .yetkili-notu { color: #6b4a00; font-size: 13px; }
 .stok-adedi { font-size: 13px; color: var(--charcoal); margin: 2px 0; }
+.giris-fiyati .giris-fark { font-size: 13px; }
 .urun-detay > .giris-fiyati { justify-self: start; }
 /* Dar masaüstünde üst çubuk tek satırda kalsın: düğme yalnız simge. */
 @media (min-width: 900px) and (max-width: 1499px) {

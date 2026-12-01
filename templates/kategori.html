@@ -33,7 +33,7 @@
         <div class="bilgi">
             <a href="{{ url_for('urun_detay', barkod=u.barkod) }}" class="baslik">{{ u.baslik }}</a>
             <div class="fiyat">{{ "%.2f"|format(u.fiyat) }} ₺</div>
-            {% if giris_fiyati_goster %}{% with giris_fiyati = u.giris_fiyati %}{% include "_giris_fiyati.html" %}{% endwith %}{% endif %}
+            {% if giris_fiyati_goster %}{% with giris_fiyati = u.giris_fiyati, satis_fiyati = u.fiyat %}{% include "_giris_fiyati.html" %}{% endwith %}{% endif %}
             {% if giris_fiyati_goster %}<div class="stok-adedi">{{ t('stok_adedi_etiket') }} <strong>{{ u.stok }}</strong></div>{% endif %}
         </div>
         <form method="post" action="{{ url_for('sepete_ekle') }}">

@@ -16,7 +16,7 @@
             <a href="{{ url_for('urun_detay', barkod=u.barkod) }}" class="baslik">{{ u.baslik }}</a>
             {% if kullanici_adi %}
             <div class="fiyat">{{ "%.2f"|format(u.fiyat) }} ₺</div>
-            {% if giris_fiyati_goster %}{% with giris_fiyati = u.giris_fiyati %}{% include "_giris_fiyati.html" %}{% endwith %}{% endif %}
+            {% if giris_fiyati_goster %}{% with giris_fiyati = u.giris_fiyati, satis_fiyati = u.fiyat %}{% include "_giris_fiyati.html" %}{% endwith %}{% endif %}
             {% else %}
             <div class="fiyat fiyat-gizli">{{ t('fiyat_icin_giris') }}</div>
             {% endif %}

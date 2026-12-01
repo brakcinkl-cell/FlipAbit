@@ -1,3 +1,7 @@
 <div class="giris-fiyati">{{ t('giris_fiyati_etiket') }}
     <strong>{% if giris_fiyati is not none %}{{ "%.2f"|format(giris_fiyati) }} ₺{% else %}—{% endif %}</strong>
+    {#- Fark: ekranda görünen satış fiyatı giriş fiyatından yüzde kaç fazla #}
+    {% if giris_fiyati %}{% set fark = ((satis_fiyati - giris_fiyati) / giris_fiyati * 100)|round|int %}
+    <div class="giris-fark">{{ t('fark_etiket') }} <b>{% if dil == 'tr' %}{{ '-' if fark < 0 }}%{{ fark|abs }}{% else %}{{ fark }}%{% endif %}</b></div>
+    {% endif %}
 </div>

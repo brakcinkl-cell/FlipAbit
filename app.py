@@ -127,6 +127,8 @@ METINLER: dict[str, dict[str, str]] = {
     "sirala_fiyat_artan": {"tr": "Fiyat: Düşükten Yükseğe", "en": "Price: Low to High", "ru": "Цена: по возрастанию"},
     "sirala_fiyat_azalan": {"tr": "Fiyat: Yüksekten Düşüğe", "en": "Price: High to Low", "ru": "Цена: по убыванию"},
     "sirala_giris_artan": {"tr": "Giriş fiyatı: Düşükten Yükseğe", "en": "Entry price: Low to High", "ru": "Закупочная цена: по возрастанию"},
+    "sirala_fark_azalan": {"tr": "Fark %: Yüksekten Düşüğe", "en": "Difference %: High to Low", "ru": "Разница %: по убыванию"},
+    "sirala_fark_artan": {"tr": "Fark %: Düşükten Yükseğe", "en": "Difference %: Low to High", "ru": "Разница %: по возрастанию"},
     "sirala_isim_az": {"tr": "İsim: A-Z", "en": "Name: A-Z", "ru": "Название: А-Я"},
     "sirala_isim_za": {"tr": "İsim: Z-A", "en": "Name: Z-A", "ru": "Название: Я-А"},
     # --- ürün detay ---
@@ -184,6 +186,7 @@ METINLER: dict[str, dict[str, str]] = {
     # --- yetkili görünümü ---
     "giris_fiyati_etiket": {"tr": "Giriş fiyatı (KDV dahil)", "en": "Entry price (VAT incl.)", "ru": "Закупочная цена (с НДС)"},
     "nav_musteri_gorunumu": {"tr": "Müşteri görünümü", "en": "Customer view", "ru": "Вид для клиента"},
+    "fark_etiket": {"tr": "Fark:", "en": "Difference:", "ru": "Разница:"},
     "stok_adedi_etiket": {"tr": "Stok adedi:", "en": "In stock:", "ru": "Остаток:"},
     "yetkili_sepet_notu": {"tr": "Yetkili oturumu: bu sipariş giriş fiyatından yazılır.", "en": "Staff session: this order is recorded at entry prices.", "ru": "Сеанс сотрудника: заказ оформляется по закупочным ценам."},
     "yetkili_sure_doldu": {"tr": "Oturum süresi doldu, lütfen tekrar giriş yapın.", "en": "Your session has expired, please log in again.", "ru": "Сеанс истёк, войдите снова."},
@@ -614,6 +617,13 @@ def kategori_urunleri(kategori_adi):
         # giriş fiyatı olmayan ürünler sona düşer.
         secenekler["giris_artan"] = (
             "sirala_giris_artan", lambda p: (p.barcode not in giris, giris.get(p.barcode, 0)), False)
+        # Fark % = (satış - giriş) / giriş; sıralaması satış/giriş oranıyla
+        # aynı (×2 düğmesi sırayı değiştirmez).
+        for anahtar_adi, yon in (("fark_azalan", -1), ("fark_artan", 1)):
+            secenekler[anahtar_adi] = (
+                f"sirala_{anahtar_adi}",
+                lambda p, yon=yon: (p.barcode not in giris, yon * p.price / giris.get(p.barcode, 1)),
+                False)
     if sirala in secenekler:
         _, anahtar, tersten = secenekler[sirala]
         urunler = sorted(urunler, key=anahtar, reverse=tersten)
