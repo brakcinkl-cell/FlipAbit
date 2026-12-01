@@ -252,6 +252,22 @@ def _giris_fiyatlari() -> dict[str, float]:
     return maliyet.maliyetler() if _giris_fiyati_goster() else {}
 
 
+def _katalog():
+    """Ekranda gösterilen ve sepete eklenebilen ürünler. Yetkili görünümünde
+    stok eşiği farklıdır; müşteri görünümü müşterinin listesini gösterir."""
+    if _giris_fiyati_goster():
+        return catalog_source.fetch_yetkili_catalog()
+    return catalog_source.fetch_catalog()
+
+
+def _stok_listesi():
+    """Sepet adet sınırı için. Yetkili, görünüm değiştirse de sepetindeki az
+    stoklu ürünlerin gerçek adedi aşılamasın."""
+    if _yetkili_mi():
+        return catalog_source.fetch_catalog(min_stock=catalog_source.YETKILI_MIN_STOCK)
+    return catalog_source.fetch_catalog()
+
+
 def _siparis_fiyati(urun) -> float | None:
     """Sepete yazılacak birim fiyat. Yetkili oturumda (müşteri görünümü açık
     olsa da) giriş fiyatı; bulunamazsa None - satış fiyatına düşülmez."""
@@ -581,7 +597,7 @@ def _kategorilere_gore_grupla(products):
 @app.route("/kategoriler")
 @login_required
 def kategoriler():
-    products = catalog_source.fetch_catalog()
+    products = _katalog()
     gruplu = _kategorilere_gore_grupla(products)
     dil = _dil()
     kategori_listesi = [
@@ -605,7 +621,7 @@ def kategori_urunleri(kategori_adi):
     q = (request.args.get("q") or "").strip().lower()
     sirala = request.args.get("sirala") or ""
     dil = _dil()
-    products = catalog_source.fetch_catalog()
+    products = _katalog()
     urunler = [p for p in products if (p.category_name or t("kategori_diger")) == kategori_adi]
     kategori_baslik = urunler[0].kategori_adi(dil) if urunler else kategori_adi
     if q:
@@ -658,7 +674,7 @@ def kategori_urunleri(kategori_adi):
 def urun_detay(barkod):
     # Girişsiz de erişilebilir (görüntüleme) - sepete ekleme formu
     # template'te kullanici_adi yoksa gizleniyor.
-    products = catalog_source.fetch_catalog()
+    products = _katalog()
     urun = next((p for p in products if p.barcode == barkod), None)
     if not urun:
         return render_template("hata.html", mesaj=t("hata_urun_bulunamadi")), 404
@@ -679,7 +695,7 @@ def sepete_ekle():
     except ValueError:
         miktar = 0
 
-    products = catalog_source.fetch_catalog()
+    products = _katalog()
     urun = next((p for p in products if p.barcode == barkod), None)
 
     # Açık yönlendirme koruması: sadece site içi göreli yollar ("/..."),
@@ -738,7 +754,7 @@ def sepet():
     satirlar = order_writer.list_pending(session["kullanici_adi"])
     # Miktar düzenleme inputundaki max için güncel stoğu satıra ekle.
     if satirlar:
-        products = catalog_source.fetch_catalog()
+        products = _stok_listesi()
         stok_by_barkod = {p.barcode: p.stock for p in products}
         for s in satirlar:
             s["guncel_stok"] = stok_by_barkod.get(s.get("barkod", "").lstrip("'"), s["miktar"])
@@ -788,7 +804,7 @@ def sepet_guncelle():
 
     if no and miktar > 0:
         # Güvenlik: guncellenen miktar da STOK dosyasindaki gercek adedi asamaz.
-        products = catalog_source.fetch_catalog()
+        products = _stok_listesi()
         urun = next((p for p in products if p.barcode == barkod), None)
         if urun:
             miktar = min(miktar, urun.stock)
@@ -814,7 +830,7 @@ def urun_arama():
     # zaten gizleniyor.
     q = (request.args.get("q") or "").strip().lower()
     dil = _dil()
-    products = catalog_source.fetch_catalog()
+    products = _katalog()
     if q:
         products = [p for p in products if _urun_eslesiyor(p, q)]
     giris = _giris_fiyatlari()

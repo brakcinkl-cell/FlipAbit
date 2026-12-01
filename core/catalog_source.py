@@ -55,6 +55,13 @@ MUSTERILER_URL = (
 )
 
 MIN_STOCK = 10
+# Yetkili (giriş fiyatı) görünümünün stok eşikleri (kullanıcı isteği
+# 2026-12-01). Anahtar, uygulamada görünen Türkçe kategori adıdır.
+YETKILI_MIN_STOCK = 3
+YETKILI_KATEGORI_MIN_STOCK = {"HAVLU - HAVLULAR": 12, "HAVLU - AYAK HAVLUSU": 12}
+# Sheets'ten bir kez okunup önbellekte tutulan en geniş liste; her görünüm
+# kendi eşiğiyle bundan süzülür.
+_TABAN_STOCK = min(MIN_STOCK, YETKILI_MIN_STOCK)
 
 # Basit bellek-içi önbellek - her sayfa yüklemesinde 6 ayrı Google Sheets
 # isteği atmamak için (STOK+grup+resimler+Katalog+adrev+içerik). TTL süresi
@@ -498,11 +505,24 @@ class CatalogUnavailable(Exception):
 
 def fetch_catalog(min_stock: int = MIN_STOCK, force_refresh: bool = False) -> list[Product]:
     """STOK sekmesini ceker, STOK MİKTARI >= min_stock VE fiyat > 0 olanları
-    döndürür. Fiyat VADELİ FİYAT KDV DAHİL sütunundan ÇARPANSIZ okunur.
+    döndürür (min_stock, _TABAN_STOCK'tan küçük olamaz).
+    Fiyat VADELİ FİYAT KDV DAHİL sütunundan ÇARPANSIZ okunur.
     _CACHE_TTL_SECONDS boyunca bellekte tutulur (sayfa başı 6 ayrı istek
     atmamak için). Yeniden çekme başarısız olursa bayat önbellek (varsa)
     sessizce kullanılmaya devam eder - Sheets'in kısa kesintisi siteyi
     düşürmesin."""
+    return [p for p in _taban_katalog(force_refresh) if p.stock >= min_stock]
+
+
+def fetch_yetkili_catalog() -> list[Product]:
+    """Yetkili görünümünün kataloğu: kategoriye göre değişen stok eşiği."""
+    return [
+        p for p in _taban_katalog()
+        if p.stock >= YETKILI_KATEGORI_MIN_STOCK.get(p.category_name, YETKILI_MIN_STOCK)
+    ]
+
+
+def _taban_katalog(force_refresh: bool = False) -> list[Product]:
     global _catalog_cache
     if not force_refresh and _catalog_cache is not None:
         cached_at, cached_products = _catalog_cache
@@ -510,7 +530,7 @@ def fetch_catalog(min_stock: int = MIN_STOCK, force_refresh: bool = False) -> li
             return cached_products
 
     try:
-        products = _fetch_catalog_uncached(min_stock)
+        products = _fetch_catalog_uncached(_TABAN_STOCK)
     except Exception as e:
         if _catalog_cache is not None:
             logger.warning("catalog_source: katalog yenilenemedi, bayat önbellek kullanılıyor (%s)", e)
