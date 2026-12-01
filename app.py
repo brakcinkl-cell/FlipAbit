@@ -126,6 +126,7 @@ METINLER: dict[str, dict[str, str]] = {
     "urun_eslesme_yok": {"tr": "Aramanızla eşleşen ürün bulunamadı.", "en": "No products match your search.", "ru": "Товары по запросу не найдены."},
     "sirala_fiyat_artan": {"tr": "Fiyat: Düşükten Yükseğe", "en": "Price: Low to High", "ru": "Цена: по возрастанию"},
     "sirala_fiyat_azalan": {"tr": "Fiyat: Yüksekten Düşüğe", "en": "Price: High to Low", "ru": "Цена: по убыванию"},
+    "sirala_giris_artan": {"tr": "Giriş fiyatı: Düşükten Yükseğe", "en": "Entry price: Low to High", "ru": "Закупочная цена: по возрастанию"},
     "sirala_isim_az": {"tr": "İsim: A-Z", "en": "Name: A-Z", "ru": "Название: А-Я"},
     "sirala_isim_za": {"tr": "İsim: Z-A", "en": "Name: Z-A", "ru": "Название: Я-А"},
     # --- ürün detay ---
@@ -605,8 +606,15 @@ def kategori_urunleri(kategori_adi):
     kategori_baslik = urunler[0].kategori_adi(dil) if urunler else kategori_adi
     if q:
         urunler = [p for p in urunler if _urun_eslesiyor(p, q)]
-    if sirala in SIRALAMA_SECENEKLERI:
-        _, anahtar, tersten = SIRALAMA_SECENEKLERI[sirala]
+    giris = _giris_fiyatlari()
+    secenekler = dict(SIRALAMA_SECENEKLERI)
+    if giris:
+        # Yalnız yetkili oturumunda (müşteri görünümü kapalıyken) görünür;
+        # giriş fiyatı olmayan ürünler sona düşer.
+        secenekler["giris_artan"] = (
+            "sirala_giris_artan", lambda p: (p.barcode not in giris, giris.get(p.barcode, 0)), False)
+    if sirala in secenekler:
+        _, anahtar, tersten = secenekler[sirala]
         urunler = sorted(urunler, key=anahtar, reverse=tersten)
     else:
         # Varsayılan: resmi son 3 hafta içinde eklenen ürünler başa gelsin
@@ -617,7 +625,6 @@ def kategori_urunleri(kategori_adi):
             key=lambda p: (0, -p.resim_tarihi.timestamp()) if _yeni_mi(p) else (1, 0),
         )
 
-    giris = _giris_fiyatlari()
     sonuc = [
         {
             "barkod": p.barcode,
@@ -632,7 +639,7 @@ def kategori_urunleri(kategori_adi):
     ]
     return render_template(
         "kategori.html", kategori_adi=kategori_adi, kategori_baslik=kategori_baslik, urunler=sonuc, arama=q,
-        sirala=sirala, siralama_secenekleri=SIRALAMA_SECENEKLERI,
+        sirala=sirala, siralama_secenekleri=secenekler,
     )
 
 
